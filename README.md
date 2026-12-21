@@ -1,3 +1,19 @@
+# Casambi Neo
+
+A stability-focused fork of [lkempf/casambi-bt-hass](https://github.com/lkempf/casambi-bt-hass) v0.2.2.
+
+Changes in 0.2.3:
+- Connect attempts time out after 60 s instead of hanging forever.
+- Unloading cancels in-flight reconnects, so the integration no longer gets stuck in "unloading".
+- Unexpected Bluetooth errors cause a retry instead of a permanent failure.
+- Library callbacks are registered once, not on every reconnect.
+- Reconnect keeps retrying every 2 minutes and immediately when the device is seen (rate-limited to once per 30 s).
+- One failing entity no longer blocks updates for the others.
+
+Install via HACS: add `https://github.com/RandomJury/casambi-neo` as a custom repository (type: Integration). Remove the original casambi-bt-hass from HACS first; the domain `casambi_bt` is the same, so existing config entries carry over.
+
+---
+
 # Home Assistant integration for Casambi using Bluetooth
 
 [![Discord](https://img.shields.io/discord/1186445089317326888)](https://discord.gg/jgZVugfx)
