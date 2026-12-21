@@ -13,6 +13,8 @@ from typing import Final
 from CasambiBt import Casambi, Group, Scene, Unit, UnitControlType
 from CasambiBt.errors import AuthenticationError, BluetoothError, NetworkNotFoundError
 
+from bleak_retry_connector import clear_cache
+
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS, CONF_PASSWORD
@@ -152,11 +154,13 @@ class CasambiApi:
             ) from err
         except TimeoutError as err:
             await self._safe_disconnect()
+            await self._clear_gatt_cache(err)
             raise ConfigEntryNotReady(
                 f"Timed out connecting to {self.address} after {CONNECT_TIMEOUT}s"
             ) from err
         except BluetoothError as err:
             await self._safe_disconnect()
+            await self._clear_gatt_cache(err)
             raise ConfigEntryNotReady("Failed to use bluetooth") from err
         except asyncio.CancelledError:
             await self._safe_disconnect()
@@ -170,11 +174,32 @@ class CasambiApi:
                 exc_info=True,
             )
             await self._safe_disconnect()
+            await self._clear_gatt_cache(err)
             raise ConfigEntryNotReady(
                 f"Unexpected error connecting to {self.address}: {err}"
             ) from err
 
         _LOGGER.info("Connected to Casambi network %s", self.address)
+
+    async def _clear_gatt_cache(self, err: BaseException) -> None:
+        """Drop BlueZ's cached GATT services for the device.
+
+        BlueZ caches the device's services. When that cache goes stale, reads
+        fail with `org.freedesktop.DBus.Error.UnknownObject ... ReadValue ...
+        doesn't exist` on every attempt, forever. Clearing the cache makes the
+        next connect rediscover the services.
+        """
+        _LOGGER.info(
+            "Clearing Bluetooth service cache for %s after error: %s",
+            self.address, err,
+        )
+        try:
+            async with asyncio.timeout(DISCONNECT_TIMEOUT):
+                await clear_cache(self.address)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # pylint: disable=broad-except
+            _LOGGER.debug("Failed to clear cache for %s", self.address, exc_info=True)
 
     async def _safe_disconnect(self) -> None:
         """Disconnect from the library, never hanging and never raising."""
